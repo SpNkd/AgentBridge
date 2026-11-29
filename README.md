@@ -153,3 +153,9 @@ agentbridge
 - [COMPATIBILITY.md](COMPATIBILITY.md) — матрица совместимости провайдеров
 - [SECURITY.md](SECURITY.md) — модель угроз и фильтрация секретов
 - [STATUS.md](STATUS.md) и [TEST_REPORT.md](TEST_REPORT.md) — текущий статус и отчёт о проверках
+
+---
+
+## Лицензия
+
+[MIT License](LICENSE) — Copyright (c) 2026 Sergey Polozov.

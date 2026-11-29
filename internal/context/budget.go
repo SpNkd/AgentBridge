@@ -28,6 +28,9 @@ func projectRevision(store *storage.Store, project model.Project, git model.GitS
 		}
 		components[name] = value
 	}
+	if rolesMD, err := store.ReadProjectFile(project.ID, "ROLES.md"); err == nil && rolesMD != "" {
+		components["roles"] = rolesMD
+	}
 	tasks, err := store.ListTasks(project.ID)
 	if err != nil {
 		return nil, "", err
@@ -151,6 +154,15 @@ func FormatMarkdownWithBudget(p model.ContextPack, maxTokens int) string {
 	}
 
 	writeSec("Current Goal", p.Goal)
+	if p.ActiveRole != "" {
+		body := p.RoleInstructions
+		if body == "" {
+			body = fmt.Sprintf("Acting in role `%s` (no instructions defined in ROLES.md yet).", p.ActiveRole)
+		}
+		writeSec("Active Role: "+p.ActiveRole, body)
+	} else if len(p.AvailableRoles) > 0 {
+		writeSec("Available Roles", "Defined in ROLES.md: "+strings.Join(p.AvailableRoles, ", "))
+	}
 	writeSec("Latest User Request", p.LatestUserRequest)
 	writeList("Open Tasks", p.OpenTasks)
 	writeList("Constraints & Project Rules", p.Constraints)

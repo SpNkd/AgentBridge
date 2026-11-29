@@ -83,6 +83,7 @@ func NewRootCmd() *cobra.Command {
 		newStatusCmd(env),
 		newSessionsCmd(env),
 		newContextCmd(env),
+		newRolesCmd(env),
 		newStatsCmd(env),
 		newMemoryCmd(env),
 		newSearchCmd(env),

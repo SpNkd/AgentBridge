@@ -1,63 +1,134 @@
 # AgentBridge — Universal AI Agent Memory
 
-**AgentBridge** is local-first shared project memory for interchangeable harnesses: Claude Code, Codex, Gemini CLI, Antigravity, OpenCode, and other connected clients. It preserves goals, requirements, state, decisions, tasks, and normalized session history so a new or existing session can resume the same unfinished work.
+**AgentBridge** — это локальная утилита на Go (единый бинарный файл без CGO), которая даёт общую долговременную память и бесшовную передачу контекста между **Claude Code**, **Codex CLI/Desktop**, **Gemini CLI**, **Google Antigravity CLI/Desktop** и **OpenCode**.
 
-When you switch harnesses and type **"Продолжай"** (or **"Continue"**), the client retrieves current project context. MCP `get_project_context` syncs available histories first; CLI `agentbridge context` does the same by default. Checkpoints and handoffs can help recovery, but are not required to switch or continue.
+Вы можете в любой момент сменить агента (или открыть вторую сессию того же агента), написать **«Продолжай»** — и новый агент восстановит цель проекта, принятые решения, открытые задачи, последнее требование пользователя и актуальное состояние Git даже после аварийного завершения предыдущей сессии.
 
-## Key Features
+---
 
-- **Single Standalone Binary**: Pure Go (`CGO_ENABLED=0`), no Python, no Node.js, no Docker, no HTTP server, no mandatory LLM APIs.
-- **File-First Source of Truth**: Human-readable Markdown (`GOAL.md`, `STATE.md`, `TASKS.md`, `HANDOFF.md`, `memory/`, `decisions/`, `checkpoints/`) + normalized JSONL (`events.jsonl`, `sessions/`) + TOML (`config.toml`).
-- **Rebuildable SQLite FTS5 Index**: Powered by `modernc.org/sqlite` (pure Go). Deleting `index.db` never loses memory (`agentbridge reindex`).
-- **5 Provider Adapters**: Claude Code, Codex, Gemini CLI, Antigravity, and OpenCode — read-only source access, project-scoped incremental imports, partial-write safety, and deduplication.
-- **Strict Project Isolation**: Matches projects by canonical path, Git root, worktrees, and explicit aliases. Never merges projects by name or Git remote alone. Global user memory (`~/.agentbridge/global/`) is strictly separated.
-- **Security by Default**: Pre-write secret redaction, credential file exclusion, `0700`/`0600` permissions, and project-bound MCP sessions.
-- **Interactive TUI**: Bubble Tea + Lip Gloss + Bubbles + Glamour with 9 views, keyboard navigation, light/dark themes.
+## Архитектура
 
-## Build & Install
-
-```sh
-CGO_ENABLED=0 go build -o agentbridge ./cmd/agentbridge
-# Optional: install into PATH
-install -m 0755 agentbridge /usr/local/bin/agentbridge
-agentbridge --version
+```
+  Локальные логи агентов (read-only)          Управление / Потребители
+  ┌─────────────────────────────┐             ┌──────────────────────────┐
+  │ Claude Code (~/.claude)     │             │ CLI (`agentbridge ...`)  │
+  │ Codex (~/.codex)            │             │ TUI (Bubble Tea, 9 табов)│
+  │ Gemini CLI (~/.gemini/tmp)  │             │ MCP stdio (read / write) │
+  │ Antigravity (~/.gemini/...) │             └────────────▲─────────────┘
+  │ OpenCode (SQLite / XDG)     │                          │
+  └──────────────┬──────────────┘                          │
+                 │ Инкрементальный импорт                  │ Context Pack /
+                 │ (watermarks + redaction)                │ Delta (--since)
+                 ▼                                         │
+  ┌────────────────────────────────────────────────────────┴─────────────┐
+  │                 File-First Хранилище (~/.agentbridge/)                │
+  │  projects/<id>/                                                      │
+  │   ├── GOAL.md, STATE.md, TASKS.md, HANDOFF.md, ROLES.md              │
+  │   ├── memory/*.md, decisions/*.md, checkpoints/*.md                  │
+  │   └── events.jsonl, sessions/<agent>-<id>.jsonl                      │
+  │  global/  (строго изолирована, подключается только по явному флагу)  │
+  └──────────────┬───────────────────────────────────────────────────────┘
+                 │ Перестраиваемый индекс (не источник истины)
+                 ▼
+  ┌──────────────────────────────────────────────────────────────────────┐
+  │  SQLite FTS5 (`~/.agentbridge/index.db`, pure Go `modernc.org/sqlite`)│
+  └──────────────────────────────────────────────────────────────────────┘
 ```
 
-## Quick Start
+---
+
+## Как это работает
+
+1. **Инициализация и привязка проекта**: `Resolver` определяет проект по каноническому пути, Git-корню, worktree или алиасам. Разные проекты с одинаковым именем или remote никогда не смешиваются.
+2. **Инкрементальный импорт (read-only)**: адаптеры читают новые строки из логов агентов с помощью byte-offset/line watermark-ов, защищены от недописанных JSONL-строк и маскируют известные форматы секретов (`RedactSecrets`) до записи.
+3. **Синтез Context Pack**: перед выдачей контекста (`agentbridge context` или MCP `get_project_context`) движок автоматически синхронизирует свежие события, проигрывает незавершённые журналы сбоев, сверяется с `git status` и собирает сжатый пакет под заданный бюджет токенов.
+4. **Дельта-синхронизация (`--since`)**: если передана ревизия (`Revision`), возвращаются только изменившиеся блоки (или компактный ответ `no_changes`).
+5. **Фиксация результата (`finish`)**: короткий семантический отчёт (`agentbridge finish` / MCP `finish_iteration`) атомарно обновляет `STATE.md`, `TASKS.md`, `HANDOFF.md`, `decisions/` и чекпоинт через replayable-журнал.
+
+---
+
+## Роли без привязки к агенту (`ROLES.md`)
+
+Любая сессия любого агента (включая две параллельные сессии одного и того же Codex) может работать в заданной вами роли:
 
 ```sh
-# 1. Initialize AgentBridge in your project
-agentbridge init --goal "Build and ship feature X"
+# Задать роли
+agentbridge roles set --name "Сол" --instructions "Проектируй архитектуру и разбивай задачи для более слабой модели."
+agentbridge roles set --name "Луна" --instructions "Выполняй открытые задачи строго по плану."
 
-# 2. Check environment & agent stores
+# Получить Context Pack под конкретную роль (задачи этой роли поднимаются наверх)
+agentbridge context --role "Луна"
+```
+
+В MCP-инструменте `get_project_context` также доступен параметр `role`, а для управления ролями и задачами — `list_roles`, `set_role` и `update_task(..., role="Луна")`.
+
+---
+
+## Преимущества
+
+- **Один статический бинарник (`CGO_ENABLED=0`)**: не требует Python, Node.js, Docker, локального HTTP-сервера или платных LLM API.
+- **File-first источник истины**: все знания лежат в обычных Markdown/JSONL/TOML-файлах; удаление `index.db` ничего не теряет (`agentbridge reindex`).
+- **Восстановление без ручного handoff**: если предыдущий агент упал без `HANDOFF.md`, контекст собирается из импортированных событий, памяти, задач и `git status`.
+- **Безопасность**: pre-write фильтрация токенов/ключей, пропуск `.env`/`auth.json`/`*.pem`, привязка MCP-сессии к одному проекту, режим `--read-only`.
+
+---
+
+## Сколько токенов ест (реальные замеры)
+
+Вместо передачи агенту мегабайтов сырых логов (на этом проекте — **~6.48 МБ** импортированной истории в 17 сессиях), AgentBridge сжимает состояние в контролируемый бюджет (оценка: `Unicode chars / 3`, замеры `agentbridge stats --json`):
+
+| Режим / Артефакт | Бюджет / Фактический размер | Оценка токенов |
+|---|---|---|
+| `context --level minimal` | до 500 токенов (1 548 байт) | **~500** |
+| `context --level standard` | до 1 500 токенов (4 712 байт) | **~1 500** |
+| `context --level detailed` | до 4 000 токенов (13 133 байта) | **~3 983** |
+| `context --level full` | до 12 000 токенов (20 745 байт) | **~6 217** |
+| Семантическая дельта (`finish`) | 896 байт | **~299** |
+| Описания MCP-инструментов | 1 178 байт (описания) / 4 704 байт (схемы) | **~393** (описания) |
+
+---
+
+## Установка и сборка
+
+```sh
+# Сборка из исходников (Go >= 1.26, без CGO)
+CGO_ENABLED=0 go build -o agentbridge ./cmd/agentbridge
+
+# Установка в PATH (опционально)
+install -m 0755 agentbridge /usr/local/bin/agentbridge
+```
+
+---
+
+## Быстрый старт и подключение агентов
+
+```sh
+# Инициализация в текущем проекте
+agentbridge init --goal "Ваша цель проекта"
+
+# Диагностика окружения и найденных хранилищ
 agentbridge doctor
 
-# 3. Sync local agent sessions & project instructions
-agentbridge sync
-
-# 4. Generate Context Pack (Markdown or JSON)
+# Контекст (Markdown или JSON) и статистика токенов
 agentbridge context --level standard
-agentbridge context --level detailed --json
-agentbridge context --since <revision>   # fetch only changes since a previous pack
-agentbridge stats                       # inspect context, memory, schemas, imports, and reported usage
+agentbridge stats --json
 
-# 5. Launch interactive TUI
+# Интерактивный TUI
 agentbridge
 ```
 
-## Connecting Agents (MCP stdio + Fallback)
-
-All connected harnesses are peers. Their sessions can add requirements and any session can resume the same current task. Use `agentbridge integrations` for setup guidance. Make sure `agentbridge` on `PATH` is the current build (doctor checks revision-aware context and `finish`). For OpenCode, run `agentbridge integrations setup opencode --dry-run`, then `agentbridge integrations setup opencode --yes` to write a reversible project-level MCP entry. Setup also supports verify and remove commands.
+### Подключение MCP stdio
 
 - **Claude Code**:
   ```sh
   claude mcp add agentbridge -- agentbridge mcp --project /path/to/repo
   ```
+  Удаление: `claude mcp remove agentbridge`
 - **Codex CLI / Desktop** (`~/.codex/config.toml`):
   ```toml
   [mcp_servers.agentbridge]
   command = "agentbridge"
-  args = ["mcp", "--project", "/path/to/repo"]
+  args = ["mcp"]
   ```
 - **Gemini CLI / Antigravity** (`mcp_config.json`):
   ```json
@@ -65,20 +136,20 @@ All connected harnesses are peers. Their sessions can add requirements and any s
     "mcpServers": {
       "agentbridge": {
         "command": "agentbridge",
-        "args": ["mcp", "--project", "/path/to/repo"]
+        "args": ["mcp"]
       }
     }
   }
   ```
-- **Removing Integrations**:
-  - Claude Code: `claude mcp remove agentbridge`
-  - Codex / Gemini / Antigravity: remove the `agentbridge` entry from `config.toml` or `mcp_config.json`. Your `~/.agentbridge/` project files remain intact until you explicitly delete them.
+- **Fallback без MCP**: `agentbridge context --level standard` или чтение `~/.agentbridge/projects/<id>/` (описано в [AGENTS.md](AGENTS.md)).
 
-## Documentation
+---
 
-- [AGENTS.md](AGENTS.md) — Instructions for AI agents continuing work in this repository
-- [RESEARCH.md](RESEARCH.md) — Upstream analysis (`showagent`, `cli-continues`, `icm`) & architectural decision
-- [ARCHITECTURE.md](ARCHITECTURE.md) — Modular monolith design, storage layout, concurrency, and Context Engine
-- [COMPATIBILITY.md](COMPATIBILITY.md) — Provider compatibility matrix and verified limitations, including OpenCode
-- [SECURITY.md](SECURITY.md) — Threat model, secret redaction, isolation, and cloud-model risks
-- [STATUS.md](STATUS.md) & [TEST_REPORT.md](TEST_REPORT.md) — Current status and verification results
+## Документация
+
+- [AGENTS.md](AGENTS.md) — протокол продолжения работы («Продолжай») и правила репозитория
+- [RESEARCH.md](RESEARCH.md) — сравнение `showagent`, `cli-continues`, `icm` и выбор архитектуры
+- [ARCHITECTURE.md](ARCHITECTURE.md) — модули, хранилище, блокировки и восстановление
+- [COMPATIBILITY.md](COMPATIBILITY.md) — матрица совместимости провайдеров
+- [SECURITY.md](SECURITY.md) — модель угроз и фильтрация секретов
+- [STATUS.md](STATUS.md) и [TEST_REPORT.md](TEST_REPORT.md) — текущий статус и отчёт о проверках

@@ -39,6 +39,13 @@ type updateTaskInput struct {
 	Title     string `json:"title"`
 	Status    string `json:"status"`
 	Priority  string `json:"priority,omitempty"`
+	Role      string `json:"role,omitempty"`
+}
+
+type setRoleInput struct {
+	ProjectID    string `json:"project_id,omitempty"`
+	Name         string `json:"name"`
+	Instructions string `json:"instructions"`
 }
 
 type createCheckpointInput struct {
@@ -173,6 +180,7 @@ func (s *Server) registerWriteTools(srv *mcp.Server) {
 			Title:    in.Title,
 			Status:   in.Status,
 			Priority: in.Priority,
+			Role:     in.Role,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -218,5 +226,20 @@ func (s *Server) registerWriteTools(srv *mcp.Server) {
 		}
 		_, _ = s.DB.RebuildProject(s.Store, s.Project.ID)
 		return textResult("HANDOFF.md updated."), nil, nil
+	})
+
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "set_role",
+		Description: "Define or update a harness-agnostic role in ROLES.md.",
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in setRoleInput) (*mcp.CallToolResult, any, error) {
+		if err := s.validateProjectID(in.ProjectID); err != nil {
+			return nil, nil, err
+		}
+		entry, err := s.Store.UpsertRole(s.Project.ID, in.Name, in.Instructions)
+		if err != nil {
+			return nil, nil, err
+		}
+		_, _ = s.DB.RebuildProject(s.Store, s.Project.ID)
+		return textResult(jsonText(entry)), nil, nil
 	})
 }

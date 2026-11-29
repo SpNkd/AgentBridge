@@ -75,6 +75,22 @@ func BuildContextPackSince(
 	maxTokens int,
 	since string,
 ) (model.ContextPack, error) {
+	return BuildContextPackWithRole(cfg, store, db, project, level, includeGlobal, autoSync, maxTokens, since, "")
+}
+
+// BuildContextPackWithRole builds a context pack optionally tailored for a user-defined role in ROLES.md.
+func BuildContextPackWithRole(
+	cfg config.Config,
+	store *storage.Store,
+	db *index.DB,
+	project model.Project,
+	level model.DetailLevel,
+	includeGlobal bool,
+	autoSync bool,
+	maxTokens int,
+	since string,
+	role string,
+) (model.ContextPack, error) {
 	if level == "" {
 		level = model.DetailStandard
 	}
@@ -117,6 +133,22 @@ func BuildContextPackSince(
 	pack.ActualState = trimSection(stateMD, 1500)
 	handoffMD, _ := store.ReadProjectFile(project.ID, "HANDOFF.md")
 
+	if roles, err := store.ReadRoles(project.ID); err == nil && len(roles) > 0 {
+		for _, r := range roles {
+			pack.AvailableRoles = append(pack.AvailableRoles, r.Name)
+			if role != "" && strings.EqualFold(r.Name, strings.TrimSpace(role)) {
+				pack.ActiveRole = r.Name
+				pack.RoleInstructions = trimSection(r.Instructions, 1500)
+			}
+		}
+		if role != "" && pack.ActiveRole == "" {
+			pack.ActiveRole = strings.TrimSpace(role)
+			pack.Warnings = append(pack.Warnings, fmt.Sprintf("role %q not found in ROLES.md", role))
+		}
+	} else if role != "" {
+		pack.ActiveRole = strings.TrimSpace(role)
+	}
+
 	decisions, _ := store.ListDecisions(project.ID)
 	for i, d := range decisions {
 		if i >= b.maxDecs {
@@ -136,6 +168,13 @@ func BuildContextPackSince(
 	}
 
 	tasks, _ := store.ListTasks(project.ID)
+	if pack.ActiveRole != "" {
+		sort.SliceStable(tasks, func(i, j int) bool {
+			mi := strings.EqualFold(tasks[i].Role, pack.ActiveRole)
+			mj := strings.EqualFold(tasks[j].Role, pack.ActiveRole)
+			return mi && !mj
+		})
+	}
 	var firstOpenTask string
 	for _, t := range tasks {
 		if t.Status == "done" {

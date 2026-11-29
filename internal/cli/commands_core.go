@@ -243,6 +243,7 @@ func newContextCmd(env *appEnv) *cobra.Command {
 	var noSync bool
 	var maxTokens int
 	var since string
+	var role string
 
 	cmd := &cobra.Command{
 		Use:   "context",
@@ -253,7 +254,7 @@ func newContextCmd(env *appEnv) *cobra.Command {
 				return err
 			}
 			level := ctxengine.ParseDetailLevel(levelStr)
-			pack, err := ctxengine.BuildContextPackSince(env.cfg, env.store, env.db, proj, level, includeGlobal, !noSync, maxTokens, since)
+			pack, err := ctxengine.BuildContextPackWithRole(env.cfg, env.store, env.db, proj, level, includeGlobal, !noSync, maxTokens, since, role)
 			if err != nil {
 				return err
 			}
@@ -270,5 +271,72 @@ func newContextCmd(env *appEnv) *cobra.Command {
 	cmd.Flags().BoolVar(&noSync, "no-sync", false, "Skip automatic incremental sync before building context")
 	cmd.Flags().IntVar(&maxTokens, "max-tokens", 0, "Override the estimated token budget (0 uses the selected level default)")
 	cmd.Flags().StringVar(&since, "since", "", "Return only changes after a project context revision")
+	cmd.Flags().StringVar(&role, "role", "", "Tailor the Context Pack for a user-defined role in ROLES.md")
 	return cmd
+}
+
+func newRolesCmd(env *appEnv) *cobra.Command {
+	rolesCmd := &cobra.Command{
+		Use:   "roles",
+		Short: "Manage harness-agnostic user roles in ROLES.md",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			return listRoles(env)
+		},
+	}
+	listCmd := &cobra.Command{
+		Use:   "list",
+		Short: "List defined roles",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			return listRoles(env)
+		},
+	}
+	var name, instructions string
+	setCmd := &cobra.Command{
+		Use:   "set",
+		Short: "Add or update a role in ROLES.md",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			proj, _, err := env.resolveProject(true)
+			if err != nil {
+				return err
+			}
+			if name == "" || instructions == "" {
+				return fmt.Errorf("--name and --instructions are required")
+			}
+			entry, err := env.store.UpsertRole(proj.ID, name, instructions)
+			if err != nil {
+				return err
+			}
+			if env.asJSON {
+				return printJSON(entry)
+			}
+			fmt.Printf("Saved role %q in ROLES.md\n", entry.Name)
+			return nil
+		},
+	}
+	setCmd.Flags().StringVar(&name, "name", "", "Role name (e.g. Сол, Луна)")
+	setCmd.Flags().StringVar(&instructions, "instructions", "", "Instructions for any agent session adopting this role")
+	rolesCmd.AddCommand(listCmd, setCmd)
+	return rolesCmd
+}
+
+func listRoles(env *appEnv) error {
+	proj, _, err := env.resolveProject(false)
+	if err != nil {
+		return err
+	}
+	roles, err := env.store.ReadRoles(proj.ID)
+	if err != nil {
+		return err
+	}
+	if env.asJSON {
+		return printJSON(roles)
+	}
+	if len(roles) == 0 {
+		fmt.Println("No roles defined yet. Use `agentbridge roles set --name ... --instructions ...`.")
+		return nil
+	}
+	for _, r := range roles {
+		fmt.Printf("## %s\n%s\n\n", r.Name, r.Instructions)
+	}
+	return nil
 }

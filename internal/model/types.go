@@ -134,6 +134,7 @@ type TaskItem struct {
 	Title      string     `json:"title"`
 	Status     string     `json:"status"` // open, in_progress, done, blocked
 	Priority   string     `json:"priority,omitempty"`
+	Role       string     `json:"role,omitempty"`
 	Notes      string     `json:"notes,omitempty"`
 	Provenance Provenance `json:"provenance"`
 }
@@ -174,6 +175,9 @@ type ContextPack struct {
 	TokenEstimateMethod string      `json:"token_estimate_method,omitempty"`
 	GeneratedAt         time.Time   `json:"generated_at"`
 	Goal                string      `json:"goal"`
+	ActiveRole          string      `json:"active_role,omitempty"`
+	RoleInstructions    string      `json:"role_instructions,omitempty"`
+	AvailableRoles      []string    `json:"available_roles,omitempty"`
 	LatestUserRequest   string      `json:"latest_user_request,omitempty"`
 	ActualState         string      `json:"actual_state"`
 	ConfirmedDecisions  []string    `json:"confirmed_decisions,omitempty"`

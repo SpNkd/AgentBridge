@@ -70,6 +70,7 @@ type getContextInput struct {
 	Level         string `json:"level,omitempty"`
 	MaxTokens     int    `json:"max_tokens,omitempty"`
 	Since         string `json:"since,omitempty"`
+	Role          string `json:"role,omitempty"`
 	Format        string `json:"format,omitempty"`
 	IncludeGlobal bool   `json:"include_global,omitempty"`
 }
@@ -105,7 +106,7 @@ func (s *Server) registerReadTools(srv *mcp.Server) {
 			return nil, nil, err
 		}
 		level := ctxengine.ParseDetailLevel(in.Level)
-		pack, err := ctxengine.BuildContextPackSince(s.Cfg, s.Store, s.DB, s.Project, level, in.IncludeGlobal, true, in.MaxTokens, in.Since)
+		pack, err := ctxengine.BuildContextPackWithRole(s.Cfg, s.Store, s.DB, s.Project, level, in.IncludeGlobal, true, in.MaxTokens, in.Since, in.Role)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -233,5 +234,19 @@ func (s *Server) registerReadTools(srv *mcp.Server) {
 			return nil, nil, err
 		}
 		return textResult(jsonText(decs)), nil, nil
+	})
+
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "list_roles",
+		Description: "List user-defined roles from ROLES.md for the bound project.",
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in emptyInput) (*mcp.CallToolResult, any, error) {
+		if err := s.validateProjectID(in.ProjectID); err != nil {
+			return nil, nil, err
+		}
+		roles, err := s.Store.ReadRoles(s.Project.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		return textResult(jsonText(roles)), nil, nil
 	})
 }

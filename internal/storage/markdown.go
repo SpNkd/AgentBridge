@@ -276,6 +276,7 @@ func (s *Store) ListDecisions(projectID string) ([]model.Decision, error) {
 }
 
 var taskLineRe = regexp.MustCompile(`^- \[([ xX~])\] (?:\[([^\]]+)\] )?(.+)$`)
+var taskRoleRe = regexp.MustCompile(`\s*\(role:\s*([^)]+)\)\s*`)
 
 // ListTasks parses TASKS.md into structured TaskItem entries.
 func (s *Store) ListTasks(projectID string) ([]model.TaskItem, error) {
@@ -302,6 +303,10 @@ func (s *Store) ListTasks(projectID string) ([]model.TaskItem, error) {
 		}
 		id := m[2]
 		title := strings.TrimSpace(m[3])
+		var role string
+		if rm := taskRoleRe.FindStringSubmatch(title); rm != nil {
+			role = strings.TrimSpace(rm[1])
+		}
 		if id == "" {
 			id = "t-" + shortHash(title)
 		}
@@ -309,6 +314,7 @@ func (s *Store) ListTasks(projectID string) ([]model.TaskItem, error) {
 			ID:     id,
 			Title:  title,
 			Status: status,
+			Role:   role,
 		})
 	}
 	return tasks, nil
@@ -341,6 +347,9 @@ func (s *Store) UpsertTask(projectID string, item model.TaskItem) (model.TaskIte
 	newLine := fmt.Sprintf("- [%s] [%s] %s", box, item.ID, item.Title)
 	if item.Priority != "" {
 		newLine += fmt.Sprintf(" (priority: %s)", item.Priority)
+	}
+	if item.Role != "" {
+		newLine += fmt.Sprintf(" (role: %s)", s.redact(item.Role))
 	}
 
 	lines := strings.Split(raw, "\n")

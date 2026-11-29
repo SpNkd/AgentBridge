@@ -232,9 +232,17 @@ func BuildContextPackWithRole(
 		}
 	}
 
-	// Detect contradictions / crash-recovery signals.
-	if pack.GitState.IsRepo && len(pack.GitState.DirtyFiles) > 0 && strings.Contains(stateMD, "Dirty Files: 0") {
-		pack.Contradictions = append(pack.Contradictions, fmt.Sprintf("STATE.md recorded 0 dirty files, but git currently reports %d uncommitted changes.", len(pack.GitState.DirtyFiles)))
+	// Detect contradictions / crash-recovery signals. STATE.md is a cached
+	// summary that another harness may not have refreshed after its Git edits.
+	// The live Git snapshot is authoritative and the mismatch must be explicit
+	// in every context pack so a returning harness does not trust stale state.
+	if pack.GitState.IsRepo {
+		if branch, head, ok := recordedGitRevision(stateMD); ok && (branch != pack.GitState.Branch || head != pack.GitState.HeadSHA) {
+			pack.Contradictions = append(pack.Contradictions, fmt.Sprintf("STATE.md records Git branch `%s` at `%s`, but live Git is `%s` at `%s`; live Git takes precedence.", branch, head, pack.GitState.Branch, pack.GitState.HeadSHA))
+		}
+		if dirty, ok := recordedDirtyCount(stateMD); ok && dirty != len(pack.GitState.DirtyFiles) {
+			pack.Contradictions = append(pack.Contradictions, fmt.Sprintf("STATE.md records %d dirty paths, but live Git reports %d; live Git takes precedence.", dirty, len(pack.GitState.DirtyFiles)))
+		}
 	}
 	if strings.Contains(handoffMD, "No manual handoff created yet") && len(events) > 0 {
 		pack.Contradictions = append(pack.Contradictions, "No manual HANDOFF.md found; context recovered automatically from imported session history, memory, and live git state.")

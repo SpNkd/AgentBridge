@@ -3,6 +3,7 @@ package ctxengine_test
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -180,6 +181,51 @@ func TestRecoveryUsesImportedRequirementWithoutHandoff(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(pack.Contradictions, " "), "No manual HANDOFF.md") {
 		t.Fatalf("expected explicit no-handoff recovery notice, got %v", pack.Contradictions)
+	}
+}
+
+func TestContextPackFlagsStaleGitState(t *testing.T) {
+	repo := t.TempDir()
+	gitTestCommand(t, repo, "init", "-b", "main")
+	gitTestCommand(t, repo, "config", "user.name", "AgentBridge Test")
+	gitTestCommand(t, repo, "config", "user.email", "agentbridge-test@example.invalid")
+	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("test repo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitTestCommand(t, repo, "add", "README.md")
+	gitTestCommand(t, repo, "commit", "-m", "initial")
+	if err := os.WriteFile(filepath.Join(repo, "new-file.txt"), []byte("uncommitted\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	store := storage.NewStore(t.TempDir(), true)
+	project, err := store.EnsureProjectLayout(model.Project{ID: "stale-git-state", Name: "stale", CanonicalPath: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.WriteProjectFile(project.ID, "STATE.md", "# State\n\n- Git Branch: `previous` (`deadbee`)\n- Dirty Files: 0\n"); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default()
+	cfg.Sync.AutoSyncOnContext = false
+	pack, err := ctxengine.BuildContextPack(cfg, store, nil, project, model.DetailStandard, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(pack.Contradictions, " ")
+	if !strings.Contains(joined, "STATE.md records Git branch `previous` at `deadbee`") || !strings.Contains(joined, "live Git is `main` at") {
+		t.Fatalf("expected stale branch/revision warning, got %v", pack.Contradictions)
+	}
+	if !strings.Contains(joined, "STATE.md records 0 dirty paths, but live Git reports 1") {
+		t.Fatalf("expected stale dirty-count warning, got %v", pack.Contradictions)
+	}
+}
+
+func gitTestCommand(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v failed: %v\n%s", args, err, output)
 	}
 }
 

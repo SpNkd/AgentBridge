@@ -1,0 +1,23 @@
+# Local build outputs
+/agentbridge
+/agentbridge.exe
+/dist/
+/build/
+
+# Local credentials and private key material
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+credentials.json
+auth.json
+
+# Local state and editor/OS files
+.DS_Store
+*.swp
+*.tmp

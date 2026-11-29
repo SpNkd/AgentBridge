@@ -1,0 +1,20 @@
+{
+  "info": {
+    "id": "ses_fixture_01",
+    "projectID": "prj_fixture",
+    "directory": "/workspace/demo",
+    "title": "Fixture session",
+    "agent": "build",
+    "model": {"providerID": "openai", "id": "gpt-test"},
+    "tokens": {"input": 120, "output": 45, "reasoning": 12, "cache": {"read": 30, "write": 8}},
+    "time": {"created": 1795798000000, "updated": 1795798100000}
+  },
+  "messages": [
+    {"info": {"id": "msg_user", "role": "user", "time": {"created": 1795798000000}}, "parts": [{"id": "p1", "type": "text", "text": "Continue the shared task"}]},
+    {"info": {"id": "msg_assistant", "role": "assistant", "time": {"created": 1795798050000}, "modelID": "gpt-test", "providerID": "openai"}, "parts": [
+      {"id": "p2", "type": "tool", "callID": "call-1", "tool": "bash", "state": {"input": {"command": "go test ./..."}, "status": "completed"}},
+      {"id": "p3", "type": "tool", "callID": "call-1", "tool": "bash", "state": {"output": "ok", "status": "completed"}},
+      {"id": "p4", "type": "text", "text": "Tests passed"}
+    ]}
+  ]
+}

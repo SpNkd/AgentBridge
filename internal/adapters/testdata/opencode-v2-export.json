@@ -1,0 +1,16 @@
+{
+  "info": {
+    "id": "ses_fixture_v2",
+    "projectID": "prj_fixture",
+    "location": {"directory": "/workspace/demo"},
+    "title": "V2 fixture",
+    "agent": "build",
+    "model": {"providerID": "openai", "modelID": "gpt-next"},
+    "tokens": {"input": 100, "output": 20, "reasoning": 5, "cache": {"read": 9, "write": 2}},
+    "time": {"created": "2026-11-27T16:46:40.000Z", "updated": "2026-11-27T16:48:20.000Z"}
+  },
+  "messages": [
+    {"info": {"id": "msg_v2_user", "role": "user", "time": {"created": "2026-11-27T16:46:40.000Z"}}, "parts": [{"id": "p1", "type": "text", "text": "Resume after compaction"}]},
+    {"info": {"id": "msg_v2_assistant", "role": "assistant", "time": {"created": "2026-11-27T16:48:00.000Z"}}, "parts": [{"id": "p2", "type": "text", "text": "Recovered current task"}]}
+  ]
+}

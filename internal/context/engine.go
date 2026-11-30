@@ -100,14 +100,15 @@ func BuildContextPackWithRole(
 	}
 
 	pack := model.ContextPack{
-		ProjectID:           project.ID,
-		ProjectName:         project.Name,
-		CanonicalPath:       project.CanonicalPath,
-		DetailLevel:         level,
-		MaxTokens:           b.maxTokens,
-		TokenEstimateMethod: "Unicode characters divided by 3 (heuristic; provider usage unavailable)",
-		GeneratedAt:         time.Now().UTC(),
-		GitState:            resolver.GitSnapshot(project.CanonicalPath),
+		ProjectID:             project.ID,
+		ProjectName:           project.Name,
+		CanonicalPath:         project.CanonicalPath,
+		ProjectOutputGuidance: projectOutputGuidance(project.CanonicalPath),
+		DetailLevel:           level,
+		MaxTokens:             b.maxTokens,
+		TokenEstimateMethod:   "Unicode characters divided by 3 (heuristic; provider usage unavailable)",
+		GeneratedAt:           time.Now().UTC(),
+		GitState:              resolver.GitSnapshot(project.CanonicalPath),
 	}
 
 	// Self-heal interrupted multi-file state updates before reading project

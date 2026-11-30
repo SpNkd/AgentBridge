@@ -76,6 +76,58 @@ func TestContextPackLevelsAndGlobalIsolation(t *testing.T) {
 	}
 }
 
+func TestContextPackAlwaysCarriesProjectOutputGuidance(t *testing.T) {
+	home := t.TempDir()
+	store := storage.NewStore(home, true)
+	project, err := store.EnsureProjectLayout(model.Project{ID: "output-guidance", Name: "deliverables", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default()
+	cfg.Sync.AutoSyncOnContext = false
+	db, err := index.Open(filepath.Join(home, "index.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	pack, err := ctxengine.BuildContextPack(cfg, store, db, project, model.DetailMinimal, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guidance := pack.ProjectOutputGuidance
+	for _, want := range []string{project.CanonicalPath, "inside the active project", "harness-private directory", "project-relative path"} {
+		if !strings.Contains(guidance, want) {
+			t.Fatalf("project output guidance missing %q: %s", want, guidance)
+		}
+	}
+	if md := ctxengine.FormatMarkdown(pack); !strings.Contains(md, guidance) {
+		t.Fatalf("Markdown context omitted project output guidance:\n%s", md)
+	}
+	bounded := ctxengine.BoundContextPackJSON(pack, 1)
+	if bounded.ProjectOutputGuidance != guidance {
+		t.Fatal("JSON budget trimming removed mandatory project output guidance")
+	}
+
+	unchanged, err := ctxengine.BuildContextPackSince(cfg, store, db, project, model.DetailMinimal, false, false, 0, pack.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !unchanged.NoChanges || unchanged.ProjectOutputGuidance != guidance {
+		t.Fatalf("unchanged-revision delta must retain guidance: %+v", unchanged)
+	}
+
+	moved := project
+	moved.CanonicalPath = filepath.Join(t.TempDir(), "moved-project")
+	movedPack, err := ctxengine.BuildContextPack(cfg, store, db, moved, model.DetailMinimal, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if movedPack.Revision == pack.Revision || !strings.Contains(movedPack.ProjectOutputGuidance, moved.CanonicalPath) {
+		t.Fatalf("project-root change must update revision and guidance: old=%s new=%s guidance=%s", pack.Revision, movedPack.Revision, movedPack.ProjectOutputGuidance)
+	}
+}
+
 func TestContextRevisionDeltaAndBudget(t *testing.T) {
 	home := t.TempDir()
 	store := storage.NewStore(home, true)

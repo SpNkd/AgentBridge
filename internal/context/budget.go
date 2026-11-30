@@ -14,6 +14,7 @@ import (
 
 func projectRevision(store *storage.Store, project model.Project, git model.GitSnapshot) (map[string]string, string, error) {
 	components := make(map[string]string)
+	components["project_root"] = project.CanonicalPath
 	add := func(name string, value any) error {
 		data, err := json.Marshal(value)
 		if err == nil {
@@ -165,6 +166,7 @@ func FormatMarkdownWithBudget(p model.ContextPack, maxTokens int) string {
 	}
 	writeSec("Latest User Request", p.LatestUserRequest)
 	writeList("Open Tasks", p.OpenTasks)
+	writeSec("Project File Placement", p.ProjectOutputGuidance)
 	writeList("Constraints & Project Rules", p.Constraints)
 	writeList("Errors & Failed Attempts", p.ErrorsAndFailures)
 	writeList("Contradictions & Recovery Notices", p.Contradictions)

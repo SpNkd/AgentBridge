@@ -317,6 +317,15 @@ func isTranscriptWrapper(content string) bool {
 func isContinuationNudge(content string) bool {
 	content = strings.ToLower(strings.TrimSpace(content))
 	content = strings.Trim(content, " .,!?:;\t\r\n")
+	// Users often add a pointer such as "there was another task" when switching
+	// back to an earlier thread. It still refers to existing work; the phrase
+	// does not identify a new task by itself.
+	if strings.HasPrefix(content, "продолжай,") && strings.Contains(content, "друг") && strings.Contains(content, "задач") && !strings.Contains(content, ":") {
+		return true
+	}
+	if strings.HasPrefix(content, "continue,") && strings.Contains(content, "another task") && !strings.Contains(content, ":") {
+		return true
+	}
 	switch content {
 	case "продолжай", "продолжить", "дальше", "продолжай работу", "продолжи", "поехали",
 		"continue", "continue working", "keep going", "go on", "proceed", "resume", "pick up where you left off":

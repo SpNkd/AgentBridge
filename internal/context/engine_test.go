@@ -316,7 +316,7 @@ func TestContinuationNudgeKeepsLatestSubstantiveRequest(t *testing.T) {
 	_, err = store.AppendEvents(project.ID, []model.Event{
 		{ID: "task-request", SessionID: "from-codex", Agent: model.ProviderCodex, Type: model.EventUserMessage, Content: "Подготовь черновые экспертные выводы для заполненных сочетаний подразделение × способность", Timestamp: stamp,
 			Provenance: model.Provenance{Source: "codex:task", Agent: model.ProviderCodex, Timestamp: stamp, Confidence: model.ConfidenceObserved}},
-		{ID: "continue-prompt", SessionID: "from-antigravity", Agent: model.ProviderAntigravity, Type: model.EventUserMessage, Content: "Продолжай!", Timestamp: stamp.Add(time.Second),
+		{ID: "continue-prompt", SessionID: "from-antigravity", Agent: model.ProviderAntigravity, Type: model.EventUserMessage, Content: "Продолжай, там была другая задачка", Timestamp: stamp.Add(time.Second),
 			Provenance: model.Provenance{Source: "antigravity:continue", Agent: model.ProviderAntigravity, Timestamp: stamp.Add(time.Second), Confidence: model.ConfidenceObserved}},
 	})
 	if err != nil {

@@ -305,6 +305,38 @@ func TestLatestUserRequestTruncationKeepsUnicodeValid(t *testing.T) {
 	}
 }
 
+func TestContinuationNudgeKeepsLatestSubstantiveRequest(t *testing.T) {
+	home := t.TempDir()
+	store := storage.NewStore(home, true)
+	project, err := store.EnsureProjectLayout(model.Project{ID: "continue-request", Name: "continue", CanonicalPath: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Now().UTC()
+	_, err = store.AppendEvents(project.ID, []model.Event{
+		{ID: "task-request", SessionID: "from-codex", Agent: model.ProviderCodex, Type: model.EventUserMessage, Content: "Подготовь черновые экспертные выводы для заполненных сочетаний подразделение × способность", Timestamp: stamp,
+			Provenance: model.Provenance{Source: "codex:task", Agent: model.ProviderCodex, Timestamp: stamp, Confidence: model.ConfidenceObserved}},
+		{ID: "continue-prompt", SessionID: "from-antigravity", Agent: model.ProviderAntigravity, Type: model.EventUserMessage, Content: "Продолжай!", Timestamp: stamp.Add(time.Second),
+			Provenance: model.Provenance{Source: "antigravity:continue", Agent: model.ProviderAntigravity, Timestamp: stamp.Add(time.Second), Confidence: model.ConfidenceObserved}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default()
+	cfg.Sync.AutoSyncOnContext = false
+	pack, err := ctxengine.BuildContextPack(cfg, store, nil, project, model.DetailStandard, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Подготовь черновые экспертные выводы для заполненных сочетаний подразделение × способность"
+	if pack.LatestUserRequest != want {
+		t.Fatalf("continuation nudge replaced the active request: got %q, want %q", pack.LatestUserRequest, want)
+	}
+	if !strings.Contains(pack.NextStep, want) {
+		t.Fatalf("fallback next step did not preserve the active request: %q", pack.NextStep)
+	}
+}
+
 func TestMarkdownByteBudgetTruncationKeepsUTF8Valid(t *testing.T) {
 	pack := model.ContextPack{ProjectID: "p", ProjectName: "truncate", DetailLevel: model.DetailStandard, LatestUserRequest: "X"}
 	baseline := ctxengine.FormatMarkdownWithBudget(pack, 10_000)

@@ -202,7 +202,7 @@ func BuildContextPackWithRole(
 		}
 		switch ev.Type {
 		case model.EventUserMessage:
-			if isTranscriptWrapper(ev.Content) || strings.TrimSpace(ev.Content) == "" {
+			if isTranscriptWrapper(ev.Content) || isContinuationNudge(ev.Content) || strings.TrimSpace(ev.Content) == "" {
 				continue
 			}
 			// Import append order can differ from message time when an older
@@ -250,6 +250,9 @@ func BuildContextPackWithRole(
 	}
 
 	pack.NextStep = extractNextStep(handoffMD, firstOpenTask)
+	if pack.NextStep == "Review STATE.md and TASKS.md, verify git status, and proceed." && pack.LatestUserRequest != "" {
+		pack.NextStep = "Resume the latest substantive user request: " + truncate(pack.LatestUserRequest, 240)
+	}
 
 	if includeGlobal || project.IncludeGlobal {
 		if gm, err := store.ReadGlobalMemory(); err == nil {
@@ -306,6 +309,21 @@ func isTranscriptWrapper(content string) bool {
 		strings.HasPrefix(content, "# agents.md instructions for ") ||
 		strings.HasPrefix(content, "# agents.md —") ||
 		strings.HasPrefix(content, "# files pasted by the user:")
+}
+
+// isContinuationNudge identifies short prompts that refer to existing work
+// rather than replacing it. Keeping them out of LatestUserRequest lets a new
+// harness recover the last actual task after the user says "continue".
+func isContinuationNudge(content string) bool {
+	content = strings.ToLower(strings.TrimSpace(content))
+	content = strings.Trim(content, " .,!?:;\t\r\n")
+	switch content {
+	case "продолжай", "продолжить", "дальше", "продолжай работу", "продолжи", "поехали",
+		"continue", "continue working", "keep going", "go on", "proceed", "resume", "pick up where you left off":
+		return true
+	default:
+		return false
+	}
 }
 
 func extractNextStep(handoffMD, firstOpenTask string) string {

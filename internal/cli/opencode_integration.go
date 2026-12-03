@@ -20,15 +20,25 @@ func opencodeVersion(command string) (string, int, error) {
 		return "", 0, err
 	}
 	version := strings.TrimSpace(string(out))
-	parts := strings.Split(strings.TrimPrefix(version, "v"), ".")
-	if len(parts) == 0 {
-		return version, 0, fmt.Errorf("unrecognized OpenCode version %q", version)
-	}
-	major, err := strconv.Atoi(parts[0])
+	major, err := parseOpenCodeMajor(version)
 	if err != nil {
 		return version, 0, fmt.Errorf("unrecognized OpenCode version %q", version)
 	}
 	return version, major, nil
+}
+
+func parseOpenCodeMajor(version string) (int, error) {
+	for _, field := range strings.Fields(version) {
+		field = strings.TrimLeft(field, "vV")
+		parts := strings.Split(field, ".")
+		if len(parts) < 2 {
+			continue
+		}
+		if major, err := strconv.Atoi(parts[0]); err == nil {
+			return major, nil
+		}
+	}
+	return 0, fmt.Errorf("version number not found")
 }
 
 func projectOpenCodeConfig(root string) string {
